@@ -8,6 +8,7 @@ import cl.duoc.gestionprobadores.grupo9.repository.models.EstadoProbador
 import cl.duoc.gestionprobadores.grupo9.repository.models.Incidencia
 import cl.duoc.gestionprobadores.grupo9.repository.models.Probador
 import cl.duoc.gestionprobadores.grupo9.repository.models.UsoProbador
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ProbadorViewModel(application: Application) : AndroidViewModel(application) {
     private val bd = AppDatabase.obtener(application)
@@ -44,6 +46,7 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     val mensajes = _mensajes.asSharedFlow()
 
     init {
+        // Reloj de la app: cada segundo actualiza la hora y revisa los tiempos excedidos.
         viewModelScope.launch {
             while (isActive) {
                 _ahora.value = System.currentTimeMillis()
@@ -53,7 +56,7 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private suspend fun actualizarEstadosPorTiempo() {
+    private suspend fun actualizarEstadosPorTiempo() = withContext(Dispatchers.IO) {
         probadores.value.filter { it.horaInicio != null }.forEach { probador ->
             val excedido = _ahora.value - probador.horaInicio!! >= LIMITE_MILISEGUNDOS
             if (excedido && probador.estado != EstadoProbador.EXCEDIDO) {
@@ -70,8 +73,8 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun registrarIngreso(probadorId: Int, prendas: Int, sucursal: String) {
-        viewModelScope.launch {
+    fun registrarIngreso(probadorId: Int, prendas: Int, rutCliente: String, sucursal: String) {
+        viewModelScope.launch(Dispatchers.IO) {
             val probador = probadorDao.buscarPorId(probadorId) ?: return@launch
             if (probador.estado != EstadoProbador.LIBRE) return@launch
             probadorDao.actualizar(
@@ -79,7 +82,8 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                     estado = EstadoProbador.OCUPADO,
                     horaInicio = System.currentTimeMillis(),
                     cantidadPrendas = prendas.coerceIn(1, 10),
-                    motivoClausura = null
+                    motivoClausura = null,
+                    rutCliente = Validaciones.normalizarRut(rutCliente)
                 )
             )
             if (cantidadCola(sucursal) > 0) cambiarCola(sucursal, -1)
@@ -88,7 +92,7 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun registrarSalida(probadorId: Int, prendasSalida: Int, colaborador: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val probador = probadorDao.buscarPorId(probadorId) ?: return@launch
             val inicio = probador.horaInicio ?: return@launch
             val salida = prendasSalida.coerceIn(0, probador.cantidadPrendas)
@@ -99,7 +103,8 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                     horaIngreso = inicio,
                     horaSalida = fin,
                     prendasEntrada = probador.cantidadPrendas,
-                    prendasSalida = salida
+                    prendasSalida = salida,
+                    rutCliente = probador.rutCliente.orEmpty()
                 )
             )
             val faltantes = probador.cantidadPrendas - salida
@@ -118,7 +123,8 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                 probador.copy(
                     estado = if (faltantes > 0) EstadoProbador.REVISAR else EstadoProbador.LIBRE,
                     horaInicio = null,
-                    cantidadPrendas = 0
+                    cantidadPrendas = 0,
+                    rutCliente = null
                 )
             )
             _mensajes.emit(if (faltantes > 0) "Faltan $faltantes prendas: probador en Revisar" else "Probador liberado")
@@ -126,7 +132,7 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun clausurar(probadorId: Int, motivo: String) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val probador = probadorDao.buscarPorId(probadorId) ?: return@launch
             probadorDao.actualizar(
                 probador.copy(
@@ -141,10 +147,49 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun habilitar(probadorId: Int) {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             val probador = probadorDao.buscarPorId(probadorId) ?: return@launch
             probadorDao.actualizar(probador.copy(estado = EstadoProbador.LIBRE, motivoClausura = null))
             _mensajes.emit("Probador habilitado")
+        }
+    }
+
+    /**
+     * Libera todos los probadores que quedaron Ocupados/Excedidos/En revisión de pruebas
+     * anteriores (por ejemplo, de días previos), sin tocar el historial ni las incidencias
+     * ya guardadas. Pensado para dejar la app en un estado limpio antes de una demo o prueba.
+     */
+    fun restablecerDemo() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val aLiberar = probadores.value.filter {
+                it.estado != EstadoProbador.LIBRE && it.estado != EstadoProbador.CLAUSURADO
+            }
+            aLiberar.forEach { probador ->
+                probadorDao.actualizar(
+                    probador.copy(
+                        estado = EstadoProbador.LIBRE,
+                        horaInicio = null,
+                        cantidadPrendas = 0
+                    )
+                )
+            }
+            _mensajes.emit(
+                if (aLiberar.isEmpty()) "No había probadores atascados"
+                else "${aLiberar.size} probador(es) restablecido(s) a Libre"
+            )
+        }
+    }
+
+    /**
+     * Borra de la base de datos los usos registrados de los probadores indicados.
+     * Pensado SOLO para el colaborador (su historial puede acumularse mucho); el
+     * historial del administrador no debe ofrecer esta opción, para que quede como
+     * registro permanente.
+     */
+    fun limpiarHistorial(idsProbadores: List<Int>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            usoDao.eliminarDeProbadores(idsProbadores)
+            _mensajes.emit("Historial eliminado")
         }
     }
 

@@ -11,5 +11,8 @@ data class Probador(
     val estado: EstadoProbador = EstadoProbador.LIBRE,
     val horaInicio: Long? = null,
     val cantidadPrendas: Int = 0,
-    val motivoClausura: String? = null
+    val motivoClausura: String? = null,
+    // RUT del cliente actualmente dentro del probador (null si está Libre/Clausurado).
+    // Se completa en registrarIngreso() y se copia al historial en registrarSalida().
+    val rutCliente: String? = null
 )

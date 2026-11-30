@@ -13,7 +13,7 @@ import cl.duoc.gestionprobadores.grupo9.repository.models.Usuario
 
 @Database(
     entities = [Usuario::class, Probador::class, Incidencia::class, UsoProbador::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(Converters::class)

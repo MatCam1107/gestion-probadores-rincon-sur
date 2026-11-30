@@ -5,12 +5,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cl.duoc.gestionprobadores.grupo9.repository.data.AppDatabase
 import cl.duoc.gestionprobadores.grupo9.repository.models.Usuario
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class LoginUiState(
     val email: String = "ana.rojas@rinconsur.cl",
@@ -30,7 +32,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     fun cambiarEmail(valor: String) {
         _uiState.update { it.copy(email = valor, error = null, sucursalesDisponibles = emptyList()) }
         viewModelScope.launch {
-            val usuario = dao.buscarPorEmail(valor.trim())
+            val usuario = withContext(Dispatchers.IO) { dao.buscarPorEmail(valor.trim()) }
             val sucursales = if (usuario != null && !usuario.esAdministrador()) usuario.listaSucursales() else emptyList()
             _uiState.update {
                 it.copy(
@@ -58,8 +60,10 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             _uiState.update { it.copy(cargando = true, error = null) }
-            delay(500)
-            val usuario = dao.iniciarSesion(estado.email.trim(), estado.contrasena)
+            delay(500) // pequeña pausa para mostrar el indicador de carga
+            val usuario = withContext(Dispatchers.IO) {
+                dao.iniciarSesion(estado.email.trim(), estado.contrasena)
+            }
             val mensaje = when {
                 usuario == null -> "Correo o contraseña incorrectos"
                 !usuario.activo -> "Esta cuenta está desactivada"

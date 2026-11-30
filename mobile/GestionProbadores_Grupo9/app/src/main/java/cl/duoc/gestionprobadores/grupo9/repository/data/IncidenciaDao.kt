@@ -1,6 +1,7 @@
 package cl.duoc.gestionprobadores.grupo9.repository.data
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
@@ -20,4 +21,7 @@ interface IncidenciaDao {
 
     @Update
     suspend fun actualizar(incidencia: Incidencia)
+
+    @Delete
+    suspend fun eliminar(incidencia: Incidencia)
 }

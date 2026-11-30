@@ -10,7 +10,9 @@ data class UsoProbador(
     val horaIngreso: Long,
     val horaSalida: Long,
     val prendasEntrada: Int,
-    val prendasSalida: Int
+    val prendasSalida: Int,
+    // RUT del cliente que usó el probador, para trazabilidad si falta algo.
+    val rutCliente: String = ""
 ) {
     fun duracionMinutos(): Int = ((horaSalida - horaIngreso) / 60_000L).toInt().coerceAtLeast(1)
     fun tieneFaltante(): Boolean = prendasSalida < prendasEntrada

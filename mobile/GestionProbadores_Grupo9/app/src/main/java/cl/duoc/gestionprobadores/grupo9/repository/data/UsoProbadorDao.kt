@@ -13,4 +13,7 @@ interface UsoProbadorDao {
 
     @Insert
     suspend fun insertar(uso: UsoProbador): Long
+
+    @Query("DELETE FROM usos_probador WHERE probadorId IN (:ids)")
+    suspend fun eliminarDeProbadores(ids: List<Int>)
 }

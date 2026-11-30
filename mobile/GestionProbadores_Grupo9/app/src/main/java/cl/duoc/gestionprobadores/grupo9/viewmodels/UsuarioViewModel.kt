@@ -6,12 +6,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import cl.duoc.gestionprobadores.grupo9.repository.data.AppDatabase
 import cl.duoc.gestionprobadores.grupo9.repository.models.Usuario
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class UsuarioViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = AppDatabase.obtener(application).usuarioDao()
@@ -21,7 +23,8 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     private val _mensajes = MutableSharedFlow<String>()
     val mensajes = _mensajes.asSharedFlow()
 
-    suspend fun buscar(id: Int): Usuario? = dao.buscarPorId(id)
+    // Lectura puntual: se invoca desde una corrutina de la vista.
+    suspend fun buscar(id: Int): Usuario? = withContext(Dispatchers.IO) { dao.buscarPorId(id) }
 
     fun guardar(
         id: Int,
@@ -52,7 +55,11 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
                     sucursales = sucursales.joinToString("|"),
                     activo = activo
                 )
-                if (id == 0) dao.insertar(usuario) else dao.actualizar(usuario)
+                // La escritura va al hilo de entrada/salida; el mensaje y la navegación
+                // (alTerminar) siguen en el hilo principal.
+                withContext(Dispatchers.IO) {
+                    if (id == 0) dao.insertar(usuario) else dao.actualizar(usuario)
+                }
                 _mensajes.emit(if (id == 0) "Cuenta creada" else "Cambios guardados")
                 alTerminar()
             } catch (_: SQLiteConstraintException) {
@@ -62,6 +69,13 @@ class UsuarioViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun cambiarEstado(usuario: Usuario) {
-        viewModelScope.launch { dao.actualizar(usuario.copy(activo = !usuario.activo)) }
+        viewModelScope.launch(Dispatchers.IO) { dao.actualizar(usuario.copy(activo = !usuario.activo)) }
+    }
+
+    fun eliminar(usuario: Usuario) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.eliminar(usuario)
+            _mensajes.emit("Cuenta eliminada")
+        }
     }
 }

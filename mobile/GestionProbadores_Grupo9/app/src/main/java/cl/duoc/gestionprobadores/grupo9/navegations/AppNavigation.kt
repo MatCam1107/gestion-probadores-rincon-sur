@@ -1,6 +1,7 @@
 package cl.duoc.gestionprobadores.grupo9.navegations
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -25,6 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -39,6 +41,7 @@ import cl.duoc.gestionprobadores.grupo9.view.ui.CuentaFormScreen
 import cl.duoc.gestionprobadores.grupo9.view.ui.CuentasScreen
 import cl.duoc.gestionprobadores.grupo9.view.ui.DetalleProbadorScreen
 import cl.duoc.gestionprobadores.grupo9.view.ui.HistorialScreen
+import cl.duoc.gestionprobadores.grupo9.view.ui.HostSnackbarApp
 import cl.duoc.gestionprobadores.grupo9.view.ui.IncidenciasScreen
 import cl.duoc.gestionprobadores.grupo9.view.ui.LoginScreen
 import cl.duoc.gestionprobadores.grupo9.view.ui.PanelProbadoresScreen
@@ -139,7 +142,31 @@ fun AppNavigation(
         topBar = {
             if (!esLogin) {
                 TopAppBar(
-                    title = { Text(tituloRuta(route)) },
+                    title = {
+                        androidx.compose.foundation.layout.Row(
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(tituloRuta(route))
+                            if (esAdministrador && esSuperior) {
+                                androidx.compose.material3.Surface(
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        1.dp,
+                                        androidx.compose.material3.MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+                                    )
+                                ) {
+                                    Text(
+                                        "ADMIN",
+                                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                        color = androidx.compose.material3.MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                    },
                     navigationIcon = {
                         if (!esSuperior) {
                             IconButton(onClick = { navController.popBackStack() }) {
@@ -177,12 +204,12 @@ fun AppNavigation(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) }
+        snackbarHost = { HostSnackbarApp(snackbar) }
     ) { padding ->
         NavHost(
             navController = navController,
             startDestination = Routes.LOGIN,
-            modifier = Modifier.padding(padding),
+            modifier = Modifier.padding(padding).imePadding(),
             enterTransition = { navEnterTransition },
             exitTransition = { navExitTransition },
             popEnterTransition = { navPopEnterTransition },
@@ -200,12 +227,16 @@ fun AppNavigation(
                 val disponibles = usuario?.listaSucursales().orEmpty()
                 val sucursal = login.sucursalSeleccionada
                 PanelProbadoresScreen(
-                    probadores, sucursal, disponibles, esAdministrador,
-                    if (sucursal == "Todas") colas.values.sum() else colas[sucursal] ?: 0,
-                    ahora,
-                    loginViewModel::seleccionarSucursal,
-                    { probadorViewModel.cambiarCola(sucursal, it) },
-                    { navController.navigate(Routes.detalle(it)) }
+                    probadores = probadores,
+                    sucursal = sucursal,
+                    sucursalesDisponibles = disponibles,
+                    esAdministrador = esAdministrador,
+                    cola = if (sucursal == "Todas") colas.values.sum() else colas[sucursal] ?: 0,
+                    ahora = ahora,
+                    seleccionarSucursal = loginViewModel::seleccionarSucursal,
+                    cambiarCola = { probadorViewModel.cambiarCola(sucursal, it) },
+                    abrirProbador = { navController.navigate(Routes.detalle(it)) },
+                    incidencias = incidencias
                 )
             }
             composable(Routes.DETALLE, arguments = listOf(navArgument("probadorId") { type = NavType.IntType })) { entryDetalle ->
@@ -218,7 +249,7 @@ fun AppNavigation(
                     ahora = ahora,
                     cola = probador?.let { colas[it.sucursal] } ?: 0,
                     esAdministrador = esAdministrador,
-                    registrarIngreso = { prendas -> probador?.let { probadorViewModel.registrarIngreso(it.id, prendas, it.sucursal) } },
+                    registrarIngreso = { prendas, rut -> probador?.let { probadorViewModel.registrarIngreso(it.id, prendas, rut, it.sucursal) } },
                     registrarSalida = { prendas -> probadorViewModel.registrarSalida(id, prendas, usuario?.nombre.orEmpty()) },
                     clausurar = { probadorViewModel.clausurar(id, it) },
                     habilitar = { probadorViewModel.habilitar(id) },
@@ -233,24 +264,64 @@ fun AppNavigation(
                 ReporteIncidenciaScreen(
                     probadores = probadores,
                     sucursal = login.sucursalSeleccionada,
-                    probadorInicial = reporteEntry.arguments?.getInt("probadorId") ?: 0
-                ) { probadorId, tipo, descripcion, faltantes, foto ->
-                    incidenciaViewModel.guardar(probadorId, tipo, descripcion, faltantes, foto, usuario?.nombre.orEmpty()) {
-                        if ((reporteEntry.arguments?.getInt("probadorId") ?: 0) > 0) navController.popBackStack()
-                    }
-                }
+                    probadorInicial = reporteEntry.arguments?.getInt("probadorId") ?: 0,
+                    guardar = { probadorId, tipo, descripcion, faltantes, foto, alExito ->
+                        incidenciaViewModel.guardar(probadorId, tipo, descripcion, faltantes, foto, usuario?.nombre.orEmpty()) {
+                            alExito()
+                            if ((reporteEntry.arguments?.getInt("probadorId") ?: 0) > 0) navController.popBackStack()
+                        }
+                    },
+                    incidencias = incidencias,
+                    mostrarPestañas = !esAdministrador && (reporteEntry.arguments?.getInt("probadorId") ?: 0) == 0,
+                    resolverIncidencia = { incidenciaViewModel.resolver(it, usuario?.nombre.orEmpty()) },
+                    editarIncidencia = { id, texto -> incidenciaViewModel.editar(id, texto) },
+                    eliminarIncidencia = { incidenciaViewModel.eliminar(it) },
+                    abrirProbador = { navController.navigate(Routes.detalle(it)) }
+                )
             }
             composable(Routes.ALERTAS) {
-                AlertasScreen(probadores, login.sucursalSeleccionada, ahora) { navController.navigate(Routes.detalle(it)) }
+                AlertasScreen(
+                    probadores = probadores,
+                    sucursal = login.sucursalSeleccionada,
+                    ahora = ahora,
+                    abrirProbador = { navController.navigate(Routes.detalle(it)) },
+                    restablecerDemo = { probadorViewModel.restablecerDemo() },
+                    esAdministrador = esAdministrador,
+                    incidenciasPendientes = incidencias.count { !it.resuelta },
+                    irAIncidencias = { navegarSuperior(if (esAdministrador) Routes.INCIDENCIAS else Routes.reporte()) }
+                )
             }
             composable(Routes.INCIDENCIAS) {
-                IncidenciasScreen(incidencias, probadores, login.sucursalSeleccionada, { incidenciaViewModel.resolver(it, usuario?.nombre.orEmpty()) }) {
-                    navController.navigate(Routes.detalle(it))
-                }
+                IncidenciasScreen(
+                    incidencias = incidencias,
+                    probadores = probadores,
+                    sucursal = login.sucursalSeleccionada,
+                    resolver = { incidenciaViewModel.resolver(it, usuario?.nombre.orEmpty()) },
+                    abrirProbador = { navController.navigate(Routes.detalle(it)) },
+                    editar = { id, texto -> incidenciaViewModel.editar(id, texto) },
+                    eliminar = { incidenciaViewModel.eliminar(it) }
+                )
             }
-            composable(Routes.HISTORIAL) { HistorialScreen(usos, probadores, login.sucursalSeleccionada) }
+            composable(Routes.HISTORIAL) {
+                HistorialScreen(
+                    usos = usos,
+                    probadores = probadores,
+                    sucursal = login.sucursalSeleccionada,
+                    ahora = ahora,
+                    esAdministrador = esAdministrador,
+                    incidencias = incidencias,
+                    limpiarHistorial = { ids -> probadorViewModel.limpiarHistorial(ids) },
+                    abrirProbador = { navController.navigate(Routes.detalle(it)) }
+                )
+            }
             composable(Routes.CUENTAS) {
-                CuentasScreen(usuarios, { navController.navigate(Routes.cuenta()) }, { navController.navigate(Routes.cuenta(it)) }, usuarioViewModel::cambiarEstado)
+                CuentasScreen(
+                    usuarios = usuarios,
+                    nuevaCuenta = { navController.navigate(Routes.cuenta()) },
+                    editarCuenta = { navController.navigate(Routes.cuenta(it)) },
+                    cambiarEstado = usuarioViewModel::cambiarEstado,
+                    eliminarCuenta = usuarioViewModel::eliminar
+                )
             }
             composable(Routes.CUENTA, arguments = listOf(navArgument("usuarioId") { type = NavType.IntType })) { cuentaEntry ->
                 val id = cuentaEntry.arguments?.getInt("usuarioId") ?: 0

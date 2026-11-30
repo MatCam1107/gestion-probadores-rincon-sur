@@ -6,28 +6,46 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val esquemaClaro = lightColorScheme(
+private val esquemaColaborador = lightColorScheme(
     primary = AzulMarino,
-    onPrimary = Color.White,
+    onPrimary = Blanco,
     primaryContainer = AzulMarino,
-    onPrimaryContainer = Color.White,
-    secondary = AzulMarca,
-    tertiary = NaranjaMarca,
-    background = FondoClaro,
-    surface = Color.White,
-    error = RojoError
+    onPrimaryContainer = Blanco,
+    secondary = NaranjoAcento,
+    onSecondary = TextoSobreNaranjo,
+    tertiary = NaranjoAcento,
+    onTertiary = TextoSobreNaranjo,
+    background = GrisAzuladoClaro,
+    onBackground = AzulMarinoOscuro,
+    surface = Blanco,
+    onSurface = AzulMarinoOscuro,
+    surfaceVariant = Color(0xFFE6EEF4),
+    onSurfaceVariant = AzulMarino,
+    error = EstadoExcedido,
+    onError = Blanco,
+    errorContainer = FondoRevisar,
+    onErrorContainer = AzulMarinoOscuro
 )
 
 private val esquemaAdministrador = darkColorScheme(
-    primary = Color(0xFF9EC5FF),
-    onPrimary = Color(0xFF07111B),
-    primaryContainer = Color(0xFF121826),
-    onPrimaryContainer = Color.White,
-    secondary = Color(0xFF7FB2FF),
-    tertiary = NaranjaMarca,
-    background = Color(0xFF0B0F17),
-    surface = Color(0xFF121826),
-    error = Color(0xFFFFB4AB)
+    primary = NaranjoAcento,
+    onPrimary = TextoSobreNaranjo,
+    primaryContainer = AzulMarinoOscuro,
+    onPrimaryContainer = Blanco,
+    secondary = AzulMarino,
+    onSecondary = Blanco,
+    tertiary = NaranjoAcento,
+    onTertiary = TextoSobreNaranjo,
+    background = AzulMarinoOscuro,
+    onBackground = Blanco,
+    surface = SuperficieAdminCard,
+    onSurface = Blanco,
+    surfaceVariant = DivisorAdmin,
+    onSurfaceVariant = Color(0xFFCBD5E1),
+    error = EstadoExcedido,
+    onError = Blanco,
+    errorContainer = Color(0xFF3B1F54),
+    onErrorContainer = Color(0xFFF3E8FF)
 )
 
 @Composable
@@ -36,7 +54,7 @@ fun GestionProbadoresTheme(
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = if (modoAdministrador) esquemaAdministrador else esquemaClaro,
+        colorScheme = if (modoAdministrador) esquemaAdministrador else esquemaColaborador,
         content = content
     )
 }
