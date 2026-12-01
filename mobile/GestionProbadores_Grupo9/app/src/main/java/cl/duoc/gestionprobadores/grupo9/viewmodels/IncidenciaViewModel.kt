@@ -3,6 +3,7 @@ package cl.duoc.gestionprobadores.grupo9.viewmodels
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import cl.duoc.gestionprobadores.grupo9.repository.ProbadorRepository
 import cl.duoc.gestionprobadores.grupo9.repository.data.AppDatabase
 import cl.duoc.gestionprobadores.grupo9.repository.models.EstadoProbador
 import cl.duoc.gestionprobadores.grupo9.repository.models.Incidencia
@@ -17,10 +18,13 @@ import kotlinx.coroutines.withContext
 
 class IncidenciaViewModel(application: Application) : AndroidViewModel(application) {
     private val bd = AppDatabase.obtener(application)
-    private val dao = bd.incidenciaDao()
-    private val probadorDao = bd.probadorDao()
+    private val repository = ProbadorRepository(
+        probadorDao = bd.probadorDao(),
+        usoDao = bd.usoProbadorDao(),
+        incidenciaDao = bd.incidenciaDao()
+    )
 
-    val incidencias: StateFlow<List<Incidencia>> = dao.observarTodas()
+    val incidencias: StateFlow<List<Incidencia>> = repository.incidencias
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _mensajes = MutableSharedFlow<String>()
@@ -41,26 +45,23 @@ class IncidenciaViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
         viewModelScope.launch {
-            // El acceso a la base de datos va al hilo de entrada/salida; el mensaje y
-            // alTerminar (que navega) siguen en el hilo principal.
             withContext(Dispatchers.IO) {
-                dao.insertar(
+                repository.crearIncidencia(
                     Incidencia(
                         probadorId = probadorId,
                         tipo = tipo,
                         descripcion = descripcion.trim(),
                         cantidadFaltante = if (tipo == Incidencia.PRENDAS_FALTANTES) cantidadFaltante else 0,
-                        fotoUri = fotoUri, // URI de la foto tomada con la cámara
+                        fotoUri = fotoUri,
                         reportadaPor = colaborador
                     )
                 )
-                // Regla de negocio: si el probador no tiene un cliente adentro, queda en Revisar.
-                val probador = probadorDao.buscarPorId(probadorId)
+                val probador = repository.buscarProbador(probadorId)
                 if (probador != null && probador.horaInicio == null) {
-                    probadorDao.actualizar(probador.copy(estado = EstadoProbador.REVISAR))
+                    repository.actualizarProbador(probador.copy(estado = EstadoProbador.REVISAR))
                 }
             }
-            _mensajes.emit("✅ Incidencia guardada. Puedes verla en la pestaña Incidencias.")
+            _mensajes.emit("Incidencia guardada. Puedes verla en la pestaña Incidencias.")
             alTerminar()
         }
     }
@@ -73,8 +74,8 @@ class IncidenciaViewModel(application: Application) : AndroidViewModel(applicati
         }
         viewModelScope.launch {
             val actualizada = withContext(Dispatchers.IO) {
-                val incidencia = dao.buscarPorId(id) ?: return@withContext false
-                dao.actualizar(incidencia.copy(descripcion = nuevaDescripcion.trim()))
+                val incidencia = repository.buscarIncidencia(id) ?: return@withContext false
+                repository.actualizarIncidencia(incidencia.copy(descripcion = nuevaDescripcion.trim()))
                 true
             }
             if (!actualizada) return@launch
@@ -85,13 +86,15 @@ class IncidenciaViewModel(application: Application) : AndroidViewModel(applicati
 
     fun eliminar(id: Int) {
         viewModelScope.launch(Dispatchers.IO) {
-            val incidencia = dao.buscarPorId(id) ?: return@launch
-            dao.eliminar(incidencia)
+            val incidencia = repository.buscarIncidencia(id) ?: return@launch
+            repository.eliminarIncidencia(incidencia)
             if (!incidencia.resuelta) {
-                val quedan = incidencias.value.any { it.probadorId == incidencia.probadorId && !it.resuelta && it.id != id }
-                val probador = probadorDao.buscarPorId(incidencia.probadorId)
+                val quedan = incidencias.value.any {
+                    it.probadorId == incidencia.probadorId && !it.resuelta && it.id != id
+                }
+                val probador = repository.buscarProbador(incidencia.probadorId)
                 if (!quedan && probador != null && probador.horaInicio == null && probador.estado == EstadoProbador.REVISAR) {
-                    probadorDao.actualizar(probador.copy(estado = EstadoProbador.LIBRE))
+                    repository.actualizarProbador(probador.copy(estado = EstadoProbador.LIBRE))
                 }
             }
             _mensajes.emit("Incidencia eliminada")
@@ -100,18 +103,20 @@ class IncidenciaViewModel(application: Application) : AndroidViewModel(applicati
 
     fun resolver(id: Int, colaborador: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val incidencia = dao.buscarPorId(id) ?: return@launch
-            dao.actualizar(
+            val incidencia = repository.buscarIncidencia(id) ?: return@launch
+            repository.actualizarIncidencia(
                 incidencia.copy(
                     resuelta = true,
                     resueltaPor = colaborador,
                     fechaResolucion = System.currentTimeMillis()
                 )
             )
-            val quedan = incidencias.value.any { it.probadorId == incidencia.probadorId && !it.resuelta && it.id != id }
-            val probador = probadorDao.buscarPorId(incidencia.probadorId)
+            val quedan = incidencias.value.any {
+                it.probadorId == incidencia.probadorId && !it.resuelta && it.id != id
+            }
+            val probador = repository.buscarProbador(incidencia.probadorId)
             if (!quedan && probador != null && probador.horaInicio == null && probador.estado == EstadoProbador.REVISAR) {
-                probadorDao.actualizar(probador.copy(estado = EstadoProbador.LIBRE))
+                repository.actualizarProbador(probador.copy(estado = EstadoProbador.LIBRE))
             }
             _mensajes.emit("Incidencia resuelta")
         }
