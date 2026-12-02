@@ -1,4 +1,4 @@
-package cl.duoc.gestionprobadores.grupo9
+﻿package cl.duoc.gestionprobadores.grupo9
 
 import cl.duoc.gestionprobadores.grupo9.repository.models.Incidencia
 import android.app.Application
@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Test
 
@@ -96,6 +97,6 @@ class IncidenciaViewModelTest {
 
         coVerify(exactly = 0) { incidenciaDao.insertar(any()) }
         coVerify(exactly = 0) { probadorDao.actualizar(any()) }
-        assert(!terminoLlamado)
+        assertFalse(terminoLlamado)
     }
 }
