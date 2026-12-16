@@ -20,19 +20,26 @@ class UsuarioRepository(
         email: String,
         contrasena: String
     ): Usuario? {
-        return try {
-            val usuarioRemoto = api.login(
+        val usuarioRemoto = try {
+            api.login(
                 LoginRequest(
                     email = email.trim(),
                     contrasena = contrasena
                 )
             )
-
-            guardarLocal(usuarioRemoto)
-            usuarioRemoto
         } catch (_: Exception) {
-            dao.iniciarSesion(email.trim(), contrasena)
+            return dao.iniciarSesion(email.trim(), contrasena)
         }
+
+        val usuarioConClaveLocal = usuarioRemoto.copy(contrasena = contrasena)
+
+        try {
+            guardarLocal(usuarioConClaveLocal)
+        } catch (_: Exception) {
+            // Un fallo de la copia local no anula la autenticación remota exitosa.
+        }
+
+        return usuarioConClaveLocal
     }
 
     suspend fun buscarPorEmail(email: String): Usuario? {
