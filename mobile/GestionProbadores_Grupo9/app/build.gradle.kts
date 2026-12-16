@@ -1,11 +1,20 @@
 // =========================================================================
 // 1. PLUGINS: Activan las herramientas principales para compilar el proyecto
 // =========================================================================
+import java.util.Properties
 plugins {
     alias(libs.plugins.android.application) // Convierte este módulo en una app Android (.apk)
     alias(libs.plugins.kotlin.android)      // Permite compilar código Kotlin para Android
     alias(libs.plugins.kotlin.compose)      // Habilita el compilador de Jetpack Compose (pantallas UI)
     alias(libs.plugins.ksp)                 // Procesador de anotaciones que usa Room para crear la BD local
+}
+
+// Datos de firma guardados localmente; no se escriben contraseñas en este archivo.
+val archivoFirma = rootProject.file("keystore.properties")
+val datosFirma = Properties().apply {
+    if (archivoFirma.isFile) {
+        archivoFirma.inputStream().use { load(it) }
+    }
 }
 
 // =========================================================================
@@ -25,9 +34,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" // Motor de pruebas en emulador
     }
 
+    signingConfigs {
+        if (archivoFirma.isFile) {
+            create("release") {
+                storeFile = rootProject.file(datosFirma.getProperty("storeFile"))
+                storePassword = datosFirma.getProperty("storePassword")
+                keyAlias = datosFirma.getProperty("keyAlias")
+                keyPassword = datosFirma.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             isMinifyEnabled = false // Desactiva ofuscación de código al generar el APK Release
+            if (archivoFirma.isFile) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 
