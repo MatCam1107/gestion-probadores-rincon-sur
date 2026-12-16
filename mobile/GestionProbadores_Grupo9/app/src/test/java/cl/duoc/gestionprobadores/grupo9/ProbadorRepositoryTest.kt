@@ -1,4 +1,4 @@
-package cl.duoc.gestionprobadores.grupo9
+﻿package cl.duoc.gestionprobadores.grupo9
 
 import cl.duoc.gestionprobadores.grupo9.repository.ProbadorRepository
 import cl.duoc.gestionprobadores.grupo9.repository.data.IncidenciaDao
@@ -10,15 +10,23 @@ import cl.duoc.gestionprobadores.grupo9.repository.remote.ApiService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ProbadorRepositoryTest {
 
+    private val testDispatcher = UnconfinedTestDispatcher()
     private lateinit var probadorDao: ProbadorDao
     private lateinit var usoDao: UsoProbadorDao
     private lateinit var incidenciaDao: IncidenciaDao
@@ -27,6 +35,7 @@ class ProbadorRepositoryTest {
 
     @Before
     fun setup() {
+        Dispatchers.setMain(testDispatcher)
         probadorDao = mockk(relaxed = true)
         usoDao = mockk(relaxed = true)
         incidenciaDao = mockk(relaxed = true)
@@ -44,6 +53,11 @@ class ProbadorRepositoryTest {
         )
     }
 
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
     @Test
     fun sincronizarProbadores_actualizaRoomCuandoApiResponde() = runTest {
         val remotos: List<Probador> = listOf(
@@ -54,7 +68,7 @@ class ProbadorRepositoryTest {
         val resultado: Boolean = repository.sincronizarProbadores()
 
         assertTrue(resultado)
-        coVerify(exactly = 1) { probadorDao.actualizar(remotos.first()) }
+        coVerify(exactly = 1) { probadorDao.guardar(remotos.first()) }
     }
 
     @Test

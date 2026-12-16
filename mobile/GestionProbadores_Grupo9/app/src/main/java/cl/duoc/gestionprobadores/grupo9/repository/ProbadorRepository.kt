@@ -23,7 +23,7 @@ class ProbadorRepository(
     suspend fun sincronizarProbadores(): Boolean {
         return try {
             val remotos = api.obtenerProbadores()
-            remotos.forEach { probadorDao.actualizar(it) }
+            remotos.forEach { probadorDao.guardar(it) }
             true
         } catch (_: Exception) {
             false

@@ -3,11 +3,10 @@ package cl.duoc.gestionprobadores.grupo9.repository.remote
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 
-// Singleton que configura Retrofit apuntando al backend Spring Boot local
+// Con adb reverse activo, 127.0.0.1:8080 llega al backend del PC.
 object RetrofitInstance {
 
-    // 10.0.2.2 es la dirección especial con la que el emulador Android llega al localhost de tu PC
-    private const val BASE_URL = "http://10.0.2.2:8080/"
+    private const val BASE_URL = "http://127.0.0.1:8080/"
 
     val api: ApiService by lazy {
         Retrofit.Builder()
