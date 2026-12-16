@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ProbadorViewModel(application: Application) : AndroidViewModel(application) {
+
     private val bd = AppDatabase.obtener(application)
+
     private val repository = ProbadorRepository(
         probadorDao = bd.probadorDao(),
         usoDao = bd.usoProbadorDao(),
@@ -38,7 +40,12 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _colas = MutableStateFlow<Map<String, Int>>(
-        mapOf("Plaza Norte" to 3, "Mall Vespucio" to 2, "Mall Tobalaba" to 0, "Costanera Center" to 4)
+        mapOf(
+            "Plaza Norte" to 3,
+            "Mall Vespucio" to 2,
+            "Mall Tobalaba" to 0,
+            "Costanera Center" to 4
+        )
     )
     val colas: StateFlow<Map<String, Int>> = _colas.asStateFlow()
 
@@ -49,6 +56,8 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     val mensajes = _mensajes.asSharedFlow()
 
     init {
+        sincronizarDesdeServidor()
+
         viewModelScope.launch {
             while (isActive) {
                 _ahora.value = System.currentTimeMillis()
@@ -59,12 +68,16 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     }
 
     private suspend fun actualizarEstadosPorTiempo() = withContext(Dispatchers.IO) {
-        probadores.value.filter { it.horaInicio != null }.forEach { probador ->
-            val excedido = _ahora.value - probador.horaInicio!! >= LIMITE_MILISEGUNDOS
-            if (excedido && probador.estado != EstadoProbador.EXCEDIDO) {
-                repository.actualizarProbador(probador.copy(estado = EstadoProbador.EXCEDIDO))
+        probadores.value
+            .filter { it.horaInicio != null }
+            .forEach { probador ->
+                val excedido = _ahora.value - probador.horaInicio!! >= LIMITE_MILISEGUNDOS
+                if (excedido && probador.estado != EstadoProbador.EXCEDIDO) {
+                    repository.actualizarProbador(
+                        probador.copy(estado = EstadoProbador.EXCEDIDO)
+                    )
+                }
             }
-        }
     }
 
     fun sincronizarDesdeServidor() {
@@ -85,10 +98,16 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun registrarIngreso(probadorId: Int, prendas: Int, rutCliente: String, sucursal: String) {
+    fun registrarIngreso(
+        probadorId: Int,
+        prendas: Int,
+        rutCliente: String,
+        sucursal: String
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val probador = repository.buscarProbador(probadorId) ?: return@launch
             if (probador.estado != EstadoProbador.LIBRE) return@launch
+
             repository.actualizarProbador(
                 probador.copy(
                     estado = EstadoProbador.OCUPADO,
@@ -98,17 +117,23 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                     rutCliente = Validaciones.normalizarRut(rutCliente)
                 )
             )
+
             if (cantidadCola(sucursal) > 0) cambiarCola(sucursal, -1)
             _mensajes.emit("Ingreso registrado con $prendas prendas")
         }
     }
 
-    fun registrarSalida(probadorId: Int, prendasSalida: Int, colaborador: String) {
+    fun registrarSalida(
+        probadorId: Int,
+        prendasSalida: Int,
+        colaborador: String
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val probador = repository.buscarProbador(probadorId) ?: return@launch
             val inicio = probador.horaInicio ?: return@launch
             val salida = prendasSalida.coerceIn(0, probador.cantidadPrendas)
             val fin = System.currentTimeMillis()
+
             repository.registrarUso(
                 UsoProbador(
                     probadorId = probador.id,
@@ -119,6 +144,7 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                     rutCliente = probador.rutCliente.orEmpty()
                 )
             )
+
             val faltantes = probador.cantidadPrendas - salida
             if (faltantes > 0) {
                 repository.crearIncidencia(
@@ -131,15 +157,27 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                     )
                 )
             }
+
             repository.actualizarProbador(
                 probador.copy(
-                    estado = if (faltantes > 0) EstadoProbador.REVISAR else EstadoProbador.LIBRE,
+                    estado = if (faltantes > 0) {
+                        EstadoProbador.REVISAR
+                    } else {
+                        EstadoProbador.LIBRE
+                    },
                     horaInicio = null,
                     cantidadPrendas = 0,
                     rutCliente = null
                 )
             )
-            _mensajes.emit(if (faltantes > 0) "Faltan $faltantes prendas: probador en Revisar" else "Probador liberado")
+
+            _mensajes.emit(
+                if (faltantes > 0) {
+                    "Faltan $faltantes prendas: probador en Revisar"
+                } else {
+                    "Probador liberado"
+                }
+            )
         }
     }
 
@@ -161,7 +199,12 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     fun habilitar(probadorId: Int) {
         viewModelScope.launch(Dispatchers.IO) {
             val probador = repository.buscarProbador(probadorId) ?: return@launch
-            repository.actualizarProbador(probador.copy(estado = EstadoProbador.LIBRE, motivoClausura = null))
+            repository.actualizarProbador(
+                probador.copy(
+                    estado = EstadoProbador.LIBRE,
+                    motivoClausura = null
+                )
+            )
             _mensajes.emit("Probador habilitado")
         }
     }
@@ -169,8 +212,10 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
     fun restablecerDemo() {
         viewModelScope.launch(Dispatchers.IO) {
             val aLiberar = probadores.value.filter {
-                it.estado != EstadoProbador.LIBRE && it.estado != EstadoProbador.CLAUSURADO
+                it.estado != EstadoProbador.LIBRE &&
+                        it.estado != EstadoProbador.CLAUSURADO
             }
+
             aLiberar.forEach { probador ->
                 repository.actualizarProbador(
                     probador.copy(
@@ -180,9 +225,13 @@ class ProbadorViewModel(application: Application) : AndroidViewModel(application
                     )
                 )
             }
+
             _mensajes.emit(
-                if (aLiberar.isEmpty()) "No había probadores atascados"
-                else "${aLiberar.size} probador(es) restablecido(s) a Libre"
+                if (aLiberar.isEmpty()) {
+                    "No había probadores atascados"
+                } else {
+                    "${aLiberar.size} probador(es) restablecido(s) a Libre"
+                }
             )
         }
     }
